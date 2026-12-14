@@ -99,21 +99,28 @@ app.post("/upload-resume", upload.single("resume"), async (req, res) => {
       });
     }
 
-    const filePath = req.file.path;
-
+   const filePath = req.file.path;
     const pdfBuffer = fs.readFileSync(filePath);
-
     const pdfData = await pdfParse(pdfBuffer);
 
-    // ATS Analysis
+    // Delete temporary uploaded file after extracting text
+    fs.unlink(filePath, (err) => {
+      if (err) console.error("Failed to remove temp upload:", err);
+    });
+
+    // ATS + JD Analysis
     const atsResult = calculateATS(
       pdfData.text,
-      roleSkills
+      roleSkills,
+      jobDescription
     );
 
-    // Gemini Feedback
-   const prompt = `
-You are an expert resume reviewer and career coach.
+    // Check if the user pasted a Job Description
+    const hasJD = Boolean(jobDescription && jobDescription.trim());
+
+    // Gemini Structured JSON Prompt
+    const prompt = `
+You are an expert technical recruiter and career coach for engineering graduates.
 
 Analyze this resume for the role of "${role}" in the "${department}" department.
 
@@ -121,42 +128,51 @@ Resume Text:
 ${pdfData.text}
 
 Job Description:
-${jobDescription || "No job description provided."}
+${hasJD ? jobDescription : "No job description provided."}
 
-If a job description is provided:
-1. Compare the resume with the job description.
-2. Identify skills that match the job description.
-3. Identify important missing skills.
-4. Explain how well the candidate fits the job.
-5. Recommend improvements to make the resume more relevant.
-
-Provide the response in EXACTLY this format:
-
-💪 Strengths
-- Bullet points
-
-⚠ Areas to Improve
-- Bullet points
-
-🎯 Job Description Match
-- Explain the match between the resume and job description.
-- List matched skills.
-- List missing skills.
-
-🚀 Recommended Actions
-- Numbered recommendations
-
-Keep it concise, professional, and easy to read.
-Do NOT write long paragraphs.
-Use proper headings.
+Return ONLY a valid JSON object matching this exact schema:
+{
+  "summary": "2-sentence executive summary of the candidate's fit for this role.",
+  "strengths": ["3 to 4 concise, specific strengths found in the resume"],
+  "improvements": ["3 to 4 concise, specific weaknesses or gaps to fix"],
+  "jdAnalysis": ${
+    hasJD
+      ? `{
+          "fitSummary": "2-sentence explanation of how well the resume aligns with the job description.",
+          "matchedHighlights": ["Key JD requirements already covered"],
+          "criticalGaps": ["Important JD requirements missing from the resume"]
+        }`
+      : "null"
+  },
+  "bulletRewrites": [
+    {
+      "original": "A weak or generic line/project description from their resume (or 'Missing measurable impact in projects' if none)",
+      "improved": "A stronger, ATS-friendly, action-verb + quantified impact rewrite tailored to ${role}"
+    }
+  ],
+  "actionPlan": [
+    "Step 1: Immediate resume fix",
+    "Step 2: Project or skill addition",
+    "Step 3: Interview readiness action"
+  ]
+}
 `;
 
-    const geminiResult = await model.generateContent(
-      prompt
-    );
+    const geminiResult = await model.generateContent({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+      },
+    });
 
-    const aiFeedback =
-      geminiResult.response.text();
+    const rawText = geminiResult.response.text();
+    let structuredFeedback = null;
+
+    try {
+      structuredFeedback = JSON.parse(rawText);
+    } catch (parseErr) {
+      console.error("Failed to parse structured AI feedback:", parseErr);
+    }
 
     res.json({
       message: "Resume analyzed successfully",
@@ -171,11 +187,16 @@ Use proper headings.
       role,
 
       atsScore: atsResult.atsScore,
+      skillScore: atsResult.skillScore,
+      structureScore: atsResult.structureScore,
+      structureChecks: atsResult.structureChecks,
       matchedSkills: atsResult.matchedSkills,
       missingSkills: atsResult.missingSkills,
+      jdMatch: atsResult.jdMatch,
 
-      aiFeedback,
-    });
+      coachFeedback: structuredFeedback,
+      aiFeedback: rawText,
+    });   
 
   } catch (error) {
     console.error(error);
