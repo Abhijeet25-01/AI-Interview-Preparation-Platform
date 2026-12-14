@@ -75,7 +75,7 @@ app.post("/upload-resume", upload.single("resume"), async (req, res) => {
       });
     }
 
-    const { department, role } = req.body;
+   const { department, role, jobDescription } = req.body;
 
     if (!department || !role) {
       return res.status(400).json({
@@ -112,13 +112,23 @@ app.post("/upload-resume", upload.single("resume"), async (req, res) => {
     );
 
     // Gemini Feedback
-    const prompt = `
-You are an expert resume reviewer.
+   const prompt = `
+You are an expert resume reviewer and career coach.
 
 Analyze this resume for the role of "${role}" in the "${department}" department.
 
 Resume Text:
 ${pdfData.text}
+
+Job Description:
+${jobDescription || "No job description provided."}
+
+If a job description is provided:
+1. Compare the resume with the job description.
+2. Identify skills that match the job description.
+3. Identify important missing skills.
+4. Explain how well the candidate fits the job.
+5. Recommend improvements to make the resume more relevant.
 
 Provide the response in EXACTLY this format:
 
@@ -127,6 +137,11 @@ Provide the response in EXACTLY this format:
 
 ⚠ Areas to Improve
 - Bullet points
+
+🎯 Job Description Match
+- Explain the match between the resume and job description.
+- List matched skills.
+- List missing skills.
 
 🚀 Recommended Actions
 - Numbered recommendations

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import Navbar from "../components/Navbar";
 
@@ -6,9 +6,39 @@ function Home() {
   const [resume, setResume] = useState(null);
   const [department, setDepartment] = useState("");
   const [role, setRole] = useState("");
+  const [jobDescription, setJobDescription] = useState("");
 
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(false);
+  const resultsRef = useRef(null);
+  const roleRef = useRef(null);
+  const analyzeRef = useRef(null);
+  useEffect(() => {
+  if (department && roleRef.current) {
+    roleRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }
+}, [department]);
+
+useEffect(() => {
+  if (role && analyzeRef.current) {
+    analyzeRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }
+}, [role]);
+
+useEffect(() => {
+  if (analysis && resultsRef.current) {
+    resultsRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+}, [analysis]);
 
   const departmentOptions = {
     cse: "Computer Science Engineering",
@@ -93,19 +123,22 @@ function Home() {
       formData.append("resume", resume);
       formData.append("department", department);
       formData.append("role", role);
+      formData.append("jobDescription", jobDescription);
 
+    
       const response = await axios.post(
         "http://localhost:5000/upload-resume",
         formData
       );
 
-      setAnalysis(response.data);
-    } catch (error) {
-      console.error(error);
-      alert("Failed to analyze resume.");
-    } finally {
-      setLoading(false);
-    }
+     setAnalysis(response.data);
+
+} catch (error) {
+  console.error(error);
+  alert("Failed to analyze resume.");
+} finally {
+   setLoading(false);
+}
   };
 
   return (
@@ -236,7 +269,10 @@ function Home() {
           </div>
 
           {department && (
-            <div style={{ marginBottom: "2rem" }}>
+  <div
+    ref={roleRef}
+    style={{ marginBottom: "2rem" }}
+  >   
               <label
                 style={{
                   display: "block",
@@ -268,8 +304,40 @@ function Home() {
               </select>
             </div>
           )}
+          
+
+          {department && role && (
+            <div style={{ marginBottom: "2rem" }}>
+              <label
+                style={{
+                  display: "block",
+                  marginBottom: "0.75rem",
+                  fontWeight: 600,
+                }}
+              >
+                Job Description (Optional)
+              </label>
+
+              <textarea
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                placeholder="Paste the job description here..."
+                rows={8}
+                style={{
+                  width: "100%",
+                  padding: "14px",
+                  borderRadius: "12px",
+                  resize: "vertical",
+                  fontFamily: "inherit",
+                  fontSize: "1rem",
+                  boxSizing: "border-box",
+                }}
+              />
+            </div>
+          )}
 
           <button
+            ref={analyzeRef}
             onClick={handleAnalyze}
             disabled={loading}
             style={{
@@ -285,14 +353,15 @@ function Home() {
           </button>
         </div>
 
-        {analysis && (
-          <div
-            className="resume-card"
-            style={{
-              maxWidth: "850px",
-              margin: "2rem auto 0",
-            }}
-          >
+       {analysis && (
+  <div
+    ref={resultsRef}
+    className="resume-card"
+    style={{
+      maxWidth: "850px",
+      margin: "2rem auto 0",
+    }}
+  >
             <h2 style={{ marginBottom: "2rem" }}>
               Analysis Results
             </h2>
@@ -382,7 +451,6 @@ function Home() {
                   <p>No matched skills found.</p>
                 )}
               </div>
-
               <div
                 style={{
                   padding: "1.5rem",
